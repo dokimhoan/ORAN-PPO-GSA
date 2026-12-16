@@ -271,7 +271,8 @@ def Short_Term(num_UEs, num_RUs, num_DUs, num_CUs, num_RBs, R_min_k, L_max_k, pa
 
         R_min_mbps_k = np.asarray(R_min_k, dtype=float) / R_scale
         L_max_ms_k = np.asarray(L_max_k, dtype=float) * L_scale
-        W_b_mhz = float(W_b) / R_scale
+        A_j_scaled = np.asarray(A_j, dtype=float) / R_scale
+        A_m_scaled = np.asarray(A_m, dtype=float) / R_scale
 
         # -------------------- Cố định quyết định Long-Term --------------------
         short_pi_k = np.rint(np.asarray(arr_long_pi_k, dtype=float)).astype(int)
@@ -299,7 +300,7 @@ def Short_Term(num_UEs, num_RUs, num_DUs, num_CUs, num_RBs, R_min_k, L_max_k, pa
 
         for k in range(num_UEs):
             rate_terms = [
-                W_b_mhz * cp.log1p(g_ib_k[i, b, k] * short_p_ib_k[i, b, k]) * inv_log2
+                (W_b / R_scale) * cp.log1p(g_ib_k[i, b, k] * short_p_ib_k[i, b, k]) * inv_log2
                 for i in range(num_RUs)
                 for b in range(num_RBs)
                 if short_z_ib_k[i, b, k] == 1
@@ -309,28 +310,53 @@ def Short_Term(num_UEs, num_RUs, num_DUs, num_CUs, num_RBs, R_min_k, L_max_k, pa
                 if not rate_terms:
                     raise ValueError(f"UE {k} được accept nhưng không có RB.")
 
-                R_k = cp.sum(rate_terms)
-                constraints.append(R_k >= R_min_mbps_k[k])
+                # Rate được phục vụ không vượt quá Shannon capacity.
+                R_capacity_k = cp.sum(rate_terms)
+                short_R_k[k] = cp.Variable(
+                    nonneg=True,
+                    name=f"short_R({k})",
+                )
+
+                constraints.append(short_R_k[k] <= R_capacity_k)
+                constraints.append(short_R_k[k] >= R_min_mbps_k[k])
 
             else:
                 if rate_terms:
                     raise ValueError(f"UE {k} bị reject nhưng vẫn có RB.")
-                R_k = 0.0
 
-            short_R_k[k] = R_k
-            short_total_R_k += R_k
+                short_R_k[k] = 0.0
+
+            short_total_R_k += short_R_k[k]
 
         # -------------------- Tổng công suất của từng RU --------------------
         for i in range(num_RUs):
-            power_terms = [
+            total_ru_i = [
                 short_p_ib_k[i, b, k]
                 for b in range(num_RBs)
                 for k in range(num_UEs)
                 if short_z_ib_k[i, b, k] == 1
             ]
+            if total_ru_i:
+                constraints.append(cp.sum(total_ru_i) <= P_i[i])
 
-            if power_terms:
-                constraints.append(cp.sum(power_terms) <= P_i[i])
+        # -------------------- Tài nguyên DU / CU --------------------
+        for j in range(num_DUs):
+            total_du_j = [
+                k_DU * short_R_k[k] * (1 + eta_k[k])
+                for k in range(num_UEs)
+                if short_phi_j_k[j, k] == 1
+            ]
+            if total_du_j:
+                constraints.append(cp.sum(total_du_j) <= A_j_scaled[j])
+
+        for m in range(num_CUs):
+            total_cu_m = [
+                k_CU * short_R_k[k] * (1 + eta_k[k])
+                for k in range(num_UEs)
+                if short_phi_m_k[m, k] == 1
+            ]
+            if total_cu_m:
+                constraints.append(cp.sum(total_cu_m) <= A_m_scaled[m])
 
         # -------------------- Latency theo rate Short-Term --------------------
         short_total_L_k = 0
