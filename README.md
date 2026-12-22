@@ -191,4 +191,17 @@ This is research code for simulated O-RAN network-slicing/resource-orchestration
 
 ## Citation
 
-If you use this repository in academic work, please cite the corresponding paper. A verified bibliographic entry (authors, venue, year, DOI) should be added here when available.
+If you use this repository in your research, please cite the following paper:
+
+```bibtex
+@unpublished{do2026joint,
+  author = {Do, Kim-Hoan and Luu, Quang-Trung and Nguyen, Ngoc Hung
+            and Nguyen, Tai-Hung and Nguyen, Huu-Thanh and Nguyen, Van-Dinh},
+  title  = {Joint Network Slicing and Resource Orchestration in {Open RAN}
+            via Proximal Policy Optimization},
+  note   = {Submitted to IEEE Open Journal of the Communications Society},
+  year   = {2026}
+}
+```
+
+The bibliographic information will be updated upon publication.
